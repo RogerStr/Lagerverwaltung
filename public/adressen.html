@@ -92,6 +92,8 @@ let alle = [];
 let logoNeu = null;       // Data-URL eines neu gewählten Logos (noch nicht gespeichert)
 let logoEntf = false;     // vorhandenes Logo beim Speichern entfernen?
 
+function seiteNeuLaden() { return laden(); } // nach einem Abgleich
+
 async function laden() {
   try {
     alle = await api('/adressen');

@@ -27,7 +27,7 @@
   </div>
 
   <div class="card">
-    <table>
+    <table class="karten">
       <thead><tr>
         <th class="sortable" onclick="sortBy('nummer')">Nummer</th>
         <th class="sortable" onclick="sortBy('datum')">Datum</th>
@@ -50,6 +50,8 @@
 renderNav('verkaeufe');
 let cache = [];
 let sortKey = 'datum', sortDir = -1;
+
+function seiteNeuLaden() { return laden(); } // nach einem Abgleich
 
 async function laden() {
   try { cache = await api('/verkaeufe'); setStatus(true); render(); }
@@ -91,16 +93,16 @@ function render() {
     const aktionen = offen
       ? `<button class="secondary small" onclick="location.href='verkauf.html?id=${v.id}'">✎ Bearbeiten</button>
          <button class="gray small" onclick="loeschen(${v.id})">🗑</button>`
-      : `${v.hat_pdf ? `<button class="secondary small" onclick="window.open('/api/verkaeufe/${v.id}/pdf','_blank')">📄 Rechnung</button>
-           <button class="gray small" onclick="window.open('/api/verkaeufe/${v.id}/pdf?dl=1','_blank')" title="Herunterladen">⬇</button>` : '<span class="muted">kein PDF</span>'}
+      : `${v.hat_pdf ? `<button class="secondary small" onclick="oeffneDatei('/api/verkaeufe/${v.id}/pdf')">📄 Rechnung</button>
+           <button class="gray small" onclick="oeffneDatei('/api/verkaeufe/${v.id}/pdf?dl=1', true)" title="Herunterladen">⬇</button>` : '<span class="muted">kein PDF</span>'}
          <button class="gray small" onclick="loeschen(${v.id})">🗑</button>`;
     return `<tr>
       <td><strong>${esc(v.nummer) || '–'}</strong></td>
-      <td>${datum}</td>
-      <td>${esc(v.kunde_name) || '<span class="muted">—</span>'}</td>
+      <td data-label="Datum">${datum}</td>
+      <td data-label="Empfänger">${esc(v.kunde_name) || '<span class="muted">—</span>'}</td>
       <td>${badge}</td>
-      <td class="num">${v.pos_anzahl}</td>
-      <td class="num">${offen ? '<span class="muted">–</span>' : fmtCHF(v.summe)}</td>
+      <td class="num" data-label="Pos.">${v.pos_anzahl}</td>
+      <td class="num" data-label="Betrag">${offen ? '<span class="muted">–</span>' : fmtCHF(v.summe)}</td>
       <td><div class="actions-cell">${aktionen}</div></td>
     </tr>`;
   }).join('');

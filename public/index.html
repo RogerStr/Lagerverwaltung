@@ -15,8 +15,9 @@
     <div class="toolbar">
       <button class="green" onclick="openArtikelModal()">+ Neuer Artikel</button>
       <button class="secondary small" onclick="exportCSV()">⬇ CSV</button>
-      <button class="secondary small" onclick="exportMitBildern()" title="CSV samt Bilddateien auf diesem Rechner speichern">⬇ CSV + Bilder</button>
-      <button class="secondary small" onclick="openImportModal()">⬆ CSV-Import</button>
+      <button class="secondary small nur-pi" onclick="exportMitBildern()" title="CSV samt Bilddateien auf diesem Rechner speichern">⬇ CSV + Bilder</button>
+      <button class="secondary small nur-pi" onclick="openImportModal()">⬆ CSV-Import</button>
+      <button class="secondary small nur-pi" onclick="location.href='lagerverwaltung.apk'" title="App für Android-Handys herunterladen">📱 Android-App</button>
     </div>
   </div>
 
@@ -38,7 +39,7 @@
   </div>
 
   <div class="card">
-    <table>
+    <table class="karten">
       <thead>
         <tr>
           <th>Bild</th>
@@ -222,8 +223,11 @@
 let artikelCache = [];
 let sortKey = 'bezeichnung', sortDir = 1;
 let bildVorhanden = [], bildNeu = [], bildEntfernen = [];
+let mengeBeimOeffnen = null; // Bestand beim Öffnen des Formulars
 
 renderNav('lager');
+
+function seiteNeuLaden() { return ladeArtikel(); } // nach einem Abgleich
 
 async function ladeArtikel() {
   try {
@@ -331,15 +335,15 @@ function render() {
     return `<tr class="${(leer || low) ? 'row-low' : ''}">
       <td>${bild}</td>
       <td><strong>${esc(a.bezeichnung)}</strong>${a.bemerkung ? `<span class="col-bem"><br><span class="muted" style="font-size:12px">${esc(a.bemerkung)}</span></span>` : ''}</td>
-      <td>${esc(a.artikelnummer) || '–'}</td>
-      <td>${pfadAnzeige(a.kategorie)}</td>
-      <td>${pfadAnzeige(a.lagerort)}</td>
-      <td class="num"><strong>${a.menge}</strong></td>
-      <td class="num">${reserviert > 0 ? `<span style="color:var(--amber)">${reserviert}</span>` : '<span class="muted">–</span>'}</td>
-      <td class="num"><strong style="color:${frei <= 0 ? 'var(--red)' : 'inherit'}">${frei}</strong></td>
-      <td class="num muted">${a.mindestbestand || '–'}</td>
-      <td class="num col-ek">${fmtPreis(a.ek_preis)}</td>
-      <td class="num">${fmtPreis(a.vk_preis)}</td>
+      <td data-label="Art.-Nr.">${esc(a.artikelnummer) || '–'}</td>
+      <td data-label="Kategorie">${pfadAnzeige(a.kategorie)}</td>
+      <td data-label="Lagerort">${pfadAnzeige(a.lagerort)}</td>
+      <td class="num" data-label="Menge"><strong>${a.menge}</strong></td>
+      <td class="num" data-label="Blockiert">${reserviert > 0 ? `<span style="color:var(--amber)">${reserviert}</span>` : '<span class="muted">–</span>'}</td>
+      <td class="num" data-label="Verfügbar"><strong style="color:${frei <= 0 ? 'var(--red)' : 'inherit'}">${frei}</strong></td>
+      <td class="num muted" data-label="Min.">${a.mindestbestand || '–'}</td>
+      <td class="num col-ek" data-label="EK">${fmtPreis(a.ek_preis)}</td>
+      <td class="num" data-label="VK">${fmtPreis(a.vk_preis)}</td>
       <td>${statusBadge}</td>
       <td><div class="actions-cell">
         <button class="green small" title="Einbuchen" onclick="openBuchModal(${a.id},'ein')">+</button>
@@ -412,6 +416,7 @@ function openArtikelModal(id) {
     f.forEach(k => document.getElementById('f_' + k).value = (k === 'menge' || k === 'mindestbestand') ? 0 : '');
   }
 
+  mengeBeimOeffnen = id ? findArtikel(id).menge : null;
   bildVorhanden = []; bildNeu = []; bildEntfernen = [];
   document.getElementById('f_bild_input').value = '';
   renderBildGalerie();
@@ -473,6 +478,7 @@ async function saveArtikel() {
     vk_preis: document.getElementById('f_vk_preis').value,
     bemerkung: document.getElementById('f_bemerkung').value,
   };
+  if (id) body.menge_alt = mengeBeimOeffnen; // zwischenzeitliche Buchungen nicht überschreiben
   try {
     const saved = id
       ? await api('/artikel/' + id, { method: 'PUT', body: JSON.stringify(body) })
@@ -560,12 +566,25 @@ async function openHist(id) {
 function leseBildOriginal(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) { reject(new Error('Bitte eine Bilddatei wählen')); return; }
+    // Handyfotos sind oft grösser als 5 MB: in der App verkleinern statt ablehnen
+    if (file.size > 5 * 1024 * 1024 && istApp) { verkleinereFoto(file).then(resolve, reject); return; }
     if (file.size > 5 * 1024 * 1024) { reject(new Error(`Bild ist ${(file.size / 1048576).toFixed(1)} MB gross (max. 5 MB)`)); return; }
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
     reader.onload = () => resolve(reader.result);
     reader.readAsDataURL(file);
   });
+}
+
+async function verkleinereFoto(file, maxDim = 3000) {
+  const bmp = await createImageBitmap(file);
+  const f = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * f); canvas.height = Math.round(bmp.height * f);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  toast('Foto war grösser als 5 MB und wurde verkleinert');
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
 
 function renderBildGalerie() {
@@ -630,6 +649,15 @@ function printQR() {
   if (!qrCur) return;
   const a = qrCur;
   const url = `/api/artikel/${a.id}/qr?ts=${Date.now()}`;
+  if (istApp) {
+    LagerApp.drucken('QR-Code ' + a.bezeichnung, `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"></head>
+      <body style="font-family:sans-serif;text-align:center;margin:30px">
+      <img src="${url}" style="width:280px;height:280px;image-rendering:pixelated">
+      <div style="font-weight:700;font-size:18px;margin-top:14px">${esc(a.bezeichnung)}</div>
+      ${a.artikelnummer ? `<div style="color:#555;font-size:14px;margin-top:4px">Art.-Nr.: ${esc(a.artikelnummer)}</div>` : ''}
+      </body></html>`);
+    return;
+  }
   const w = window.open('', '_blank', 'width=420,height=520');
   if (!w) { toast('⚠ Pop-up-Blocker verhindert den Druck', true); return; }
   w.document.write(`<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8">
@@ -661,6 +689,13 @@ function exportCSV() {
       return /[;"\n]/.test(v) ? `"${v}"` : v;
     }).join(';')
   )).join('\r\n');
+  if (istApp) {
+    const bytes = new TextEncoder().encode(String.fromCharCode(0xFEFF) + csv); // BOM für Excel
+    let bin = '';
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    LagerApp.speichern(`lager_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv', btoa(bin));
+    return;
+  }
   const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

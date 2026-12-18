@@ -167,8 +167,8 @@ function render() {
     return `<tr>
       <td><select onchange="onArtikel(${i}, this)">${opts}</select></td>
       <td><input type="text" id="pb_${i}" value="${esc(p.bezeichnung)}" oninput="onInput(${i})" placeholder="Bezeichnung"></td>
-      <td class="num"><input type="number" id="pm_${i}" value="${p.menge}" min="0" step="1" ${isFinite(verfuegbar(i)) ? `max="${verfuegbar(i)}"` : ''} oninput="onInput(${i})"></td>
-      <td class="num"><input type="number" id="pv_${i}" value="${p.vk_preis}" min="0" step="0.01" oninput="onInput(${i})"></td>
+      <td class="num" data-label="Menge"><input type="number" id="pm_${i}" value="${p.menge}" min="0" step="1" ${isFinite(verfuegbar(i)) ? `max="${verfuegbar(i)}"` : ''} oninput="onInput(${i})"></td>
+      <td class="num" data-label="VK"><input type="number" id="pv_${i}" value="${p.vk_preis}" min="0" step="0.01" oninput="onInput(${i})"></td>
       <td class="num" id="ps_${i}">${fmtCHF(p.menge * p.vk_preis)}</td>
       <td><button class="gray small" onclick="removePos(${i})" title="Entfernen">🗑</button></td>
     </tr>`;
@@ -364,7 +364,7 @@ async function abschliessen() {
     if (!(await saveDraft())) { btn.disabled = false; return; }
     const v = await api('/verkaeufe/' + verkaufId + '/abschluss', { method: 'POST' });
     toast(`✔ Verkauf ${v.nummer} abgeschlossen`);
-    if (v.hat_pdf) window.open('/api/verkaeufe/' + verkaufId + '/pdf', '_blank');
+    if (v.hat_pdf) oeffneDatei('/api/verkaeufe/' + verkaufId + '/pdf');
     setTimeout(() => location.href = 'verkaeufe.html', 900);
   } catch (e) {
     btn.disabled = false;
