@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abgleich – Lagerverwaltung</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="nav" class="topnav"></nav>
+
+<main>
+  <div class="pagehead"><h1>🔄 Abgleich</h1></div>
+
+  <div class="card" style="padding:16px;margin-bottom:16px">
+    <div class="field">
+      <label>Adresse des Raspberry</label>
+      <input type="text" id="server" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="z.B. 192.168.1.50 oder 192.168.1.50:3000">
+    </div>
+    <p class="muted" style="font-size:13px;line-height:1.5">Dieselbe Adresse, mit der du die Lagerverwaltung im Browser öffnest. Das Handy muss dafür im gleichen Netz (WLAN) sein.</p>
+    <button class="green" id="startBtn" onclick="abgleichen()" style="width:100%">Jetzt abgleichen</button>
+    <div id="ergebnis" style="margin-top:12px"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Noch nicht gesendet</div><div class="value" id="offen">–</div></div>
+    <div class="stat"><div class="label">Letzter Abgleich</div><div class="value" id="letzter" style="font-size:16px">–</div></div>
+    <div class="stat"><div class="label">Rechnungs-Nr.</div><div class="value" id="kreis" style="font-size:16px">–</div></div>
+  </div>
+
+  <div class="card" style="padding:16px;margin-bottom:16px">
+    <h2 style="margin:0 0 8px;font-size:17px">Hinweise</h2>
+    <div id="protokoll"></div>
+  </div>
+
+  <div class="card" style="padding:16px">
+    <h2 style="margin:0 0 8px;font-size:17px">Handy neu laden</h2>
+    <p class="muted" style="font-size:13px;line-height:1.5">Löscht alle Lagerdaten auf diesem Handy und holt sie neu vom Raspberry, zum Beispiel nach dem Einspielen eines Backups. Noch nicht gesendete Änderungen gehen dabei verloren.</p>
+    <button class="gray" onclick="neuLaden()">Handy neu laden…</button>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+<script>
+renderNav('sync');
+let stand = {};
+
+function seiteNeuLaden() { return laden(); } // nach einem Abgleich
+
+async function laden() {
+  stand = await zeigeSyncStatus();
+  const feld = document.getElementById('server');
+  if (stand.server && document.activeElement !== feld) feld.value = stand.server.replace(/^http:\/\//, '');
+  document.getElementById('offen').textContent = stand.offen;
+  document.getElementById('letzter').textContent = stand.letzter ? fmtDatumZeit(stand.letzter) : 'noch nie';
+  document.getElementById('kreis').textContent = stand.kuerzel ? stand.kuerzel + '-' + new Date().getFullYear() + '-…' : '–';
+  document.getElementById('protokoll').innerHTML = stand.protokoll.length
+    ? stand.protokoll.map(p => `<p style="margin:0 0 10px;font-size:14px"><span class="muted" style="font-size:12px">${fmtDatumZeit(p.datum)}</span><br>${esc(p.text)}</p>`).join('')
+    : '<span class="muted">Keine. Hier steht, wenn etwas auf beiden Geräten geändert wurde.</span>';
+}
+
+async function abgleichen() {
+  const btn = document.getElementById('startBtn'), box = document.getElementById('ergebnis');
+  btn.disabled = true;
+  box.innerHTML = '<span class="muted">Abgleich läuft… Beim ersten Mal kann das wegen der Bilder etwas dauern.</span>';
+  try {
+    await api('/sync/einstellungen', { method: 'POST', body: JSON.stringify({ server: document.getElementById('server').value }) });
+    const r = await syncStart();
+    box.innerHTML = `✔ Fertig: ${r.gesendet} gesendet, ${r.empfangen} empfangen.`
+      + (r.meldungen.length ? ` <strong>${r.meldungen.length} Hinweis(e), siehe unten.</strong>` : '');
+  } catch (e) {
+    box.innerHTML = '<span style="color:var(--red)">⚠ ' + esc(e.message) + '</span>';
+  }
+  btn.disabled = false;
+  await laden();
+}
+
+async function neuLaden() {
+  const warnung = stand.offen ? `\n\nACHTUNG: ${stand.offen} Änderung(en) wurden noch nicht gesendet und gehen verloren!` : '';
+  if (!confirm('Alle Lagerdaten auf diesem Handy löschen und neu vom Raspberry holen?' + warnung)) return;
+  try { await api('/sync/neu', { method: 'POST' }); await abgleichen(); }
+  catch (e) { toast('⚠ ' + e.message, true); }
+}
+
+laden().catch(e => toast('⚠ ' + e.message, true));
+</script>
+</body>
+</html>
